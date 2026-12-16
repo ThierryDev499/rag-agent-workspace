@@ -8,6 +8,13 @@ Built by [Thierry de Matos Azevedo](https://github.com/ThierryDev499) with JavaS
 
 **Try it without an API key.** The default demo performs real local BM25 retrieval and extracts sentences from seven fictional documents. It does not call an LLM or run autonomous agents. Optional live mode is implemented separately with an Eve coordinator, researcher, and reviewer.
 
+<details>
+<summary>View the workspace with a cited response</summary>
+
+![Atlas workspace running with fictional documents and an uploaded demonstration source](media/workspace.jpg)
+
+</details>
+
 ## Run locally
 
 Requires Node.js **24 or newer**.

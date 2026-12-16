@@ -21,6 +21,7 @@ export function chunkDocument(document, { size = 110, overlap = 22 } = {}) {
       title: document.title, section: headings.at(-1)?.[1] || "Overview",
       lineStart: prefix.split("\n").length,
       lineEnd: document.text.slice(0, end).split("\n").length,
+      startsMidSentence: start > 0 && !/(?:[.!?]["')\]]?|\n)\s*$/.test(prefix),
       text: document.text.slice(start, end),
     });
     if (offset + size >= words.length) break;
@@ -79,22 +80,40 @@ export function verifyCitations(content, evidence, { requireCitation = true } = 
 
 function excerpts(question, hit) {
   const terms = new Set(tokenize(question));
-  const sentences = hit.text.replace(/^#{1,4}[^\n]+\n/gm, "").split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 18 && !/^Fictional demonstration/.test(sentence));
-  return sentences.map((text, order) => ({ text, order, relevance: tokenize(text).filter(term => terms.has(term)).length }))
-    .sort((a, b) => b.relevance - a.relevance || a.order - b.order).filter(item => item.relevance > 0).slice(0, /compare|periods/i.test(question) ? 4 : 3).sort((a, b) => a.order - b.order).map(item => item.text);
+  const paragraphs = hit.text.replace(/^#{1,4}[^\n]*(?:\n|$)/gm, "").trim().split(/\n\s*\n/);
+  const candidates = [];
+  for (const paragraph of paragraphs) {
+    // A wrapped physical line is not a sentence boundary. Paragraph breaks and
+    // punctuation remain boundaries; incomplete leading/trailing units do not.
+    const sentences = paragraph.replace(/\n+/g, " ").split(/(?<=[.!?])\s+/);
+    for (const sentence of sentences) {
+      const text = sentence.trim();
+      const order = candidates.length;
+      candidates.push({ text, order,
+        complete: /[.!?]["')\]]?$/.test(text) && !(order === 0 && hit.startsMidSentence),
+        relevance: tokenize(text).filter(term => terms.has(term)).length });
+    }
+  }
+  const relevant = candidates.filter(item => item.text.length > 18 && !/^Fictional demonstration/.test(item.text) && item.relevance > 0);
+  const select = items => items.sort((a, b) => b.relevance - a.relevance || a.order - b.order)
+    .slice(0, /compare|periods/i.test(question) ? 4 : 3).sort((a, b) => a.order - b.order).map(item => item.text);
+  return { complete: select(relevant.filter(item => item.complete)), fragments: select(relevant.filter(item => !item.complete)).slice(0, 1) };
 }
 
 export function assembleExtractiveAnswer(question, hits) {
   const citations = [];
   const paragraphs = [];
   const seen = new Set();
-  for (const hit of hits) {
-    const matches = excerpts(question, hit).filter(sentence => !seen.has(sentence));
+  const extracted = hits.map(hit => ({ hit, excerpts: excerpts(question, hit) }));
+  const hasCompleteEvidence = extracted.some(item => item.excerpts.complete.length > 0);
+  for (const { hit, excerpts: selected } of extracted) {
+    const matches = (hasCompleteEvidence ? selected.complete : selected.fragments).filter(sentence => !seen.has(sentence));
     if (!matches.length) continue;
     matches.forEach(sentence => seen.add(sentence));
     const citation = { ...hit, index: citations.length + 1 };
     citations.push(citation);
-    paragraphs.push(`${matches.join(" ")} [${citation.index}]`);
+    const passage = hasCompleteEvidence ? matches.join(" ") : `Source excerpt (incomplete): “…${matches.join(" ")}…”`;
+    paragraphs.push(`${passage} [${citation.index}]`);
     if (citations.length === 3) break;
   }
   if (!citations.length) return { content: "I couldn't find enough evidence in this workspace to answer that. Try a question about releases, retention, access, incident response, or AI grounding, or add a relevant document.", citations: [], refused: true };

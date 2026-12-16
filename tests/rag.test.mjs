@@ -22,6 +22,28 @@ test("BM25 release query avoids weak unrelated policy matches", () => {
   assert.match(hits[0].text, /Roll back/);
 });
 
+test("release answer excludes incomplete leading and trailing chunk sentences", () => {
+  const answer = runDemo("What are the steps to release a change, and when should we roll back?", sampleDocuments);
+  assert.equal(answer.refused, false);
+  assert.ok(answer.citations.every(citation => citation.documentId === "northstar-release"));
+  for (const paragraph of answer.content.split("\n\n").slice(1)) {
+    assert.match(paragraph, /[.!?]\s+\[\d+\]$/);
+  }
+  assert.doesNotMatch(answer.content, /Roll back if the error rate\s+\[/);
+  assert.doesNotMatch(answer.content, /Source excerpt \(incomplete\)/);
+  assert.match(answer.content, /2 percent for five consecutive minutes/);
+});
+
+test("when only partial source text exists, it is explicitly labeled as an incomplete excerpt", () => {
+  const source = { id: "fragment", title: "Release source", text: "Release policy " + "release evidence ".repeat(140) };
+  const chunks = chunkDocument(source);
+  assert.ok(chunks.slice(1).every(chunk => chunk.startsMidSentence));
+  const answer = runDemo("release policy", [source]);
+  assert.equal(answer.refused, false);
+  assert.match(answer.content, /Source excerpt \(incomplete\): “….+…” \[1\]/);
+  assert.equal(verifyCitations(answer.content, answer.citations).valid, true);
+});
+
 test("deterministic demo extracts retention evidence and validates every citation", () => {
   const answer = runDemo("Compare retention periods for chat history, uploaded documents, logs, and backups.", sampleDocuments);
   assert.equal(answer.mode, "demo");
