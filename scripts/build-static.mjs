@@ -1,0 +1,15 @@
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const root = fileURLToPath(new URL("../", import.meta.url));
+const output = path.join(root, "docs");
+if (path.resolve(output) !== path.resolve(root, "docs") || !path.resolve(output).startsWith(path.resolve(root) + path.sep)) throw new Error("Static output must stay within this project's docs directory.");
+await rm(output, { recursive: true, force: true });
+await mkdir(output, { recursive: true });
+await cp(path.join(root, "public"), output, { recursive: true });
+await cp(path.join(root, "shared"), path.join(output, "shared"), { recursive: true });
+await writeFile(path.join(output, "site-config.json"), JSON.stringify({ staticDemo: true }) + "\n");
+await writeFile(path.join(output, ".nojekyll"), "");
+const index = await readFile(path.join(output, "index.html"), "utf8");
+if (!index.includes("app.mjs")) throw new Error("The public frontend is missing its app module.");
+console.log("Built docs/: static local-search demo, browser storage, no server or model credentials.");

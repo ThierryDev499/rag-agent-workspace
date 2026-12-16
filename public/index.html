@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#10121c" />
+    <meta name="description" content="An interactive RAG workspace by Thierry Azevedo. Chat with documents, explore cited passages, and inspect retrieval and agent execution." />
+    <title>Atlas — RAG Agent Workspace</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#question">Skip to chat</a>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+        <a class="brand" href="./" aria-label="Atlas workspace home"><span class="brand-mark" aria-hidden="true">a<span>·</span></span><span>atlas<span class="brand-caption">RAG WORKSPACE</span></span></a>
+        <button class="new-chat primary-button" id="newChat"><span aria-hidden="true">＋</span> New conversation <kbd>N</kbd></button>
+        <div class="sidebar-section-title"><span>YOUR WORKSPACE</span><span class="tiny-dot" aria-hidden="true"></span></div>
+        <button class="nav-item active" id="chatNav"><span class="nav-glyph" aria-hidden="true">◧</span> Conversations <span class="nav-count" id="sessionCount">0</span></button>
+        <button class="nav-item" id="knowledgeNav"><span class="nav-glyph" aria-hidden="true">▤</span> Knowledge base <span class="nav-count" id="documentCount">0</span></button>
+        <div class="sidebar-section-title history-label"><span>RECENT CONVERSATIONS</span></div>
+        <nav id="sessions" class="session-list" aria-label="Recent conversations"><p class="empty-small">Your conversations will appear here.</p></nav>
+        <div class="library-heading"><span class="sidebar-section-title">CONNECTED SOURCES</span><button class="icon-button" id="addSourceSmall" aria-label="Add a knowledge source">＋</button></div>
+        <div id="documents" class="document-list" aria-label="Documents to search"></div>
+        <button class="add-source" id="addSource">＋ Add a source <span>.txt / .md</span></button>
+        <div class="sidebar-footer"><span class="profile-initials" aria-hidden="true">TA</span><div><strong>Thierry Azevedo</strong><a href="https://github.com/ThierryDev499/rag-agent-workspace" target="_blank" rel="noopener noreferrer">View project on GitHub ↗</a></div></div>
+      </aside>
+
+      <main class="main-panel" id="mainPanel">
+        <header class="topbar">
+          <div class="breadcrumb"><button class="icon-button mobile-menu" id="menuButton" aria-label="Open workspace navigation" aria-expanded="false">☰</button><span class="breadcrumb-muted">Workspace</span><span class="breadcrumb-slash">/</span><strong id="viewTitle">New conversation</strong></div>
+          <div class="topbar-actions"><span class="preview-badge" id="modeBadge"><span class="status-dot"></span> Source preview</span><button class="icon-button" id="inspectorButton" aria-label="Toggle sources and execution panel" aria-expanded="false">◫</button></div>
+        </header>
+
+        <section class="chat-workspace" id="chatWorkspace" aria-label="Document conversation">
+          <div class="chat-scroll" id="chatScroll">
+            <section class="welcome" id="welcome">
+              <div class="welcome-symbol" aria-hidden="true"><span>✦</span></div>
+              <p class="eyebrow">A CLEARER WAY TO FIND ANSWERS</p>
+              <h1>Your knowledge.<br /><span>A conversation away.</span></h1>
+              <p class="welcome-description">Ask a question, follow the sources, and see how the answer comes together.</p>
+              <div class="welcome-stats"><span><span class="tiny-dot"></span> <strong id="welcomeDocumentCount">0</strong> sources ready</span><span class="stat-divider">/</span><span>Source-grounded answers</span></div>
+              <div class="suggestions" id="suggestions" aria-label="Suggested questions">
+                <button class="suggestion" data-question="What are the steps to release a change, and when should we roll back?"><span class="suggestion-icon" aria-hidden="true">↗</span><strong>Release with a plan</strong><span>Find the workflow and rollback steps</span></button>
+                <button class="suggestion" data-question="What guardrails apply to AI-generated answers and citations?"><span class="suggestion-icon" aria-hidden="true">▤</span><strong>Review AI guardrails</strong><span>Explore grounding and citation rules</span></button>
+                <button class="suggestion" data-question="Compare retention periods for chat history, uploaded documents, logs, and backups."><span class="suggestion-icon" aria-hidden="true">⌘</span><strong>Connect data policies</strong><span>Compare retention across your sources</span></button>
+              </div>
+            </section>
+            <div class="messages" id="messages" role="log" aria-label="Conversation messages" aria-live="polite"></div>
+            <div class="working-state" id="workingState" role="status" hidden><span class="working-pulse"></span><span>Searching your selected sources…</span></div>
+          </div>
+          <div class="composer-region">
+            <div class="context-bar"><span><span class="context-icon" aria-hidden="true">▤</span> Searching <strong id="selectedSourceCount">all sources</strong></span><button id="clearChat" class="quiet-button">New chat ↗</button></div>
+            <form class="composer" id="chatForm">
+              <label class="sr-only" for="question">Ask your knowledge base</label>
+              <textarea id="question" name="question" rows="2" maxlength="1500" placeholder="Ask anything about your knowledge base…" required></textarea>
+              <div class="composer-toolbar"><div class="composer-tools"><button type="button" class="icon-button attachment-button" id="attachSource" aria-label="Add a source">＋</button><label class="mode-picker"><span class="sr-only">Response mode</span><select id="modeSelect"><option value="demo">Source preview</option><option value="live" disabled>Live AI · setup required</option></select></label></div><button class="send-button" id="sendButton" type="submit" aria-label="Send question"><span aria-hidden="true">↑</span></button></div>
+            </form>
+            <p class="composer-note" id="modeNote">Interactive demo · Answers quote source passages. No language model is running.</p>
+          </div>
+        </section>
+
+        <section class="knowledge-view" id="knowledgeView" hidden aria-labelledby="knowledgeTitle">
+          <div class="knowledge-view-heading"><div><p class="eyebrow">YOUR KNOWLEDGE, IN ONE PLACE</p><h1 id="knowledgeTitle">Knowledge base</h1><p>Inspect the documents used to prepare an answer.</p></div><button class="primary-button" id="addSourceLibrary">＋ Add a source</button></div>
+          <div class="knowledge-grid" id="knowledgeGrid"></div>
+          <p class="library-note">The starter library describes a fictional company. Uploaded documents stay in this workspace.</p>
+        </section>
+      </main>
+
+      <aside class="inspector" id="inspector" aria-label="Sources and execution">
+        <div class="inspector-heading"><span class="eyebrow">BEHIND THE ANSWER</span><span class="live-indicator"><span class="status-dot"></span> Inspectable</span></div>
+        <h2>Context, made clear.</h2><p class="inspector-intro">See what was searched and which passages support the response.</p>
+        <div class="overview-metrics"><div><strong id="metricDocuments">0</strong><span>Sources</span></div><div><strong id="metricChunks">0</strong><span>Passages</span></div><div><strong id="metricTime">—</strong><span>Last response</span></div></div>
+        <div class="inspector-tabs" role="tablist" aria-label="Answer details"><button role="tab" id="sourcesTab" aria-selected="true" aria-controls="sourcesPanel">Sources <span id="citationCount">0</span></button><button role="tab" id="stepsTab" aria-selected="false" aria-controls="stepsPanel">Execution</button></div>
+        <section id="sourcesPanel" role="tabpanel" aria-labelledby="sourcesTab"><div class="inspector-empty" id="sourceEmpty"><span class="empty-document" aria-hidden="true">▤</span><h3>Every answer has a starting point.</h3><p>Ask a question to explore the passages retrieved from your documents.</p></div><div id="citations" class="citation-list"></div></section>
+        <section id="stepsPanel" role="tabpanel" aria-labelledby="stepsTab" hidden><p class="steps-note">Observable workflow steps. This panel does not expose private model reasoning.</p><div id="trace" class="trace-list"><p class="empty-small">Execution details appear after your first question.</p></div></section>
+        <div class="inspector-bottom"><span class="shield-symbol" aria-hidden="true">◇</span><div><strong>Keep the source in sight</strong><p>Open a citation to read its original passage. Review generated answers before relying on them.</p></div></div>
+      </aside>
+    </div>
+
+    <dialog id="sourceDialog" class="modal" aria-labelledby="sourceDialogTitle">
+      <form id="sourceForm"><div class="modal-heading"><div><p class="eyebrow">EXPAND THE CONTEXT</p><h2 id="sourceDialogTitle">Add a knowledge source</h2></div><button type="button" class="icon-button close-dialog" aria-label="Close add source">×</button></div><p class="modal-description">Upload a text or Markdown file, or paste a document below.</p><label class="file-picker" for="sourceFile"><span>↑</span><strong id="fileLabel">Choose a .txt or .md file</strong><small>Up to 2 MB and 50,000 characters</small><input type="file" id="sourceFile" accept=".txt,.md,text/plain,text/markdown" /></label><label class="field-label" for="sourceTitle">Document title</label><input id="sourceTitle" maxlength="120" placeholder="e.g. Customer onboarding guide" required /><label class="field-label" for="sourceText">Document content</label><textarea id="sourceText" maxlength="50000" rows="7" placeholder="Paste the knowledge you want to search…" required></textarea><p class="form-error" id="sourceError" role="alert"></p><div class="modal-actions"><button type="button" class="secondary-button close-dialog">Cancel</button><button type="submit" class="primary-button" id="saveSource">Add to knowledge base</button></div></form>
+    </dialog>
+    <dialog id="documentDialog" class="modal document-modal" aria-labelledby="documentDialogTitle"><div class="modal-heading"><div><p class="eyebrow" id="documentDialogCategory">SOURCE DOCUMENT</p><h2 id="documentDialogTitle">Document</h2></div><button type="button" class="icon-button close-dialog" aria-label="Close document">×</button></div><p class="document-meta" id="documentMeta"></p><pre id="documentBody" class="document-body"></pre></dialog>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <div class="loading-screen" id="loadingScreen"><span class="brand-mark" aria-hidden="true">a<span>·</span></span><p id="loadingMessage">Opening your workspace…</p><button class="primary-button" id="retryButton" hidden>Try again</button></div>
+  </body>
+</html>
