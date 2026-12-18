@@ -35,6 +35,8 @@ Try these questions:
 
 Add a `.txt` or `.md` document, select the documents to search, and ask a question about its contents. Citation links open the source excerpt, section, and line range.
 
+New answers label application citations with a reserved format such as `[atlas:1]`, separately from ordinary references such as `[7]` inside a document. Source text stays unchanged. The demo and live citation gates check the Atlas references against the selected evidence; original document references do not count as application citations. Saved conversations using the earlier numeric labels remain readable.
+
 ## Demo and live mode
 
 | Capability | Local server demo | Static site demo | Optional live Eve |
@@ -137,7 +139,7 @@ npm run check
 npm run agent:build -- --skip-sandbox-prewarm
 ```
 
-The local checks cover source line alignment, retrieval ranking, unrelated-question refusal, ingestion limits, invalid citations, API validation, loopback Host and cross-site protections, durable/concurrent persistence, corrupted-data handling, static browser persistence, and live success/failure through a stub. CI uses pinned checkout/setup-node actions and runs with read-only repository permissions. No test calls a paid model.
+The local checks cover source line alignment, retrieval ranking, unrelated-question refusal, ingestion limits, source references versus Atlas citations, invalid citations, API validation, loopback Host and cross-site protections, durable/concurrent persistence, corrupted-data handling, static browser persistence, and live success/failure through a stub. CI uses pinned checkout/setup-node actions and runs with read-only repository permissions. No test calls a paid model.
 
 ## Limits and deployment boundaries
 

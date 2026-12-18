@@ -1,5 +1,11 @@
 const STOP = new Set("a an and are as at be by can do does for from how i in is it me my of on or our that the their this to us was we what when where which who why will with would you your".split(" "));
 export const LIMITS = Object.freeze({ maxDocuments: 30, maxTextLength: 50_000, maxQuestionLength: 1500, maxTitleLength: 120 });
+export const CITATION_FORMAT = "atlas-v1";
+
+export function citationReference(index) {
+  if (!Number.isSafeInteger(index) || index < 1) throw new Error("Invalid citation index.");
+  return `[atlas:${index}]`;
+}
 
 export function tokenize(text) {
   return String(text).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
@@ -73,7 +79,8 @@ export function searchDocuments(question, documents, { limit = 5 } = {}) {
 }
 
 export function verifyCitations(content, evidence, { requireCitation = true } = {}) {
-  const references = [...content.matchAll(/\[(\d+)\]/g)].map(match => Number(match[1]));
+  // Ordinary numeric brackets belong to source text, not Atlas's reference map.
+  const references = [...content.matchAll(/\[atlas:(\d+)\]/g)].map(match => Number(match[1]));
   const invalid = references.filter(index => !evidence.some(item => item.index === index));
   return { valid: !invalid.length && (!requireCitation || references.length > 0), invalid, referenced: [...new Set(references)] };
 }
@@ -113,11 +120,11 @@ export function assembleExtractiveAnswer(question, hits) {
     const citation = { ...hit, index: citations.length + 1 };
     citations.push(citation);
     const passage = hasCompleteEvidence ? matches.join(" ") : `Source excerpt (incomplete): “…${matches.join(" ")}…”`;
-    paragraphs.push(`${passage} [${citation.index}]`);
+    paragraphs.push(`${passage} ${citationReference(citation.index)}`);
     if (citations.length === 3) break;
   }
-  if (!citations.length) return { content: "I couldn't find enough evidence in this workspace to answer that. Try a question about releases, retention, access, incident response, or AI grounding, or add a relevant document.", citations: [], refused: true };
-  return { content: `Here is the evidence I found in your workspace:\n\n${paragraphs.join("\n\n")}`, citations, refused: false };
+  if (!citations.length) return { content: "I couldn't find enough evidence in this workspace to answer that. Try a question about releases, retention, access, incident response, or AI grounding, or add a relevant document.", citations: [], citationFormat: CITATION_FORMAT, refused: true };
+  return { content: `Here is the evidence I found in your workspace:\n\n${paragraphs.join("\n\n")}`, citations, citationFormat: CITATION_FORMAT, refused: false };
 }
 
 export function runDemo(question, documents) {

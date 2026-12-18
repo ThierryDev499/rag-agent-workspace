@@ -1,4 +1,5 @@
 import { createWorkspaceClient } from './api-client.mjs';
+import { citationReference, CITATION_FORMAT } from './shared/rag.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const state = { client: null, bootstrap: null, session: null, selected: new Set(), busy: false, view: 'chat', last: null };
@@ -15,6 +16,10 @@ function toast(message) {
 function readableDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : timeFormat.format(date);
+}
+function messageReference(message, citation, index) {
+  const number = citation.index || index + 1;
+  return message.citationFormat === CITATION_FORMAT ? citationReference(number) : `[${number}]`;
 }
 function setBusy(value) {
   state.busy = value;
@@ -119,7 +124,7 @@ function messageElement(message) {
   if (!isUser && message.citations?.length) {
     const refs = node('div', 'message-citations');
     message.citations.forEach((citation, index) => {
-      const button = node('button', 'citation-chip', `[${citation.index || index + 1}] ${citation.title}`);
+      const button = node('button', 'citation-chip', `${messageReference(message, citation, index)} ${citation.title}`);
       button.type = 'button';
       button.addEventListener('click', () => openCitation(citation, index));
       refs.append(button);
