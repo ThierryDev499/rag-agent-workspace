@@ -30,7 +30,14 @@ function createBrowserClient() {
   catch { throw new Error("Saved browser workspace could not be read. Clear the Atlas browser storage to reset it."); }
   state ||= { version: 1, documents: structuredClone(sampleDocuments), sessions: [] };
   if (state.version !== 1 || !Array.isArray(state.documents) || !Array.isArray(state.sessions)) throw new Error("This saved browser workspace has an unsupported format.");
-  function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { throw new Error("Browser storage is unavailable or full. Your changes could not be saved."); } }
+  function save(value = state) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); } catch { throw new Error("Browser storage is unavailable or full. Your changes could not be saved."); } }
+  function mutate(change) {
+    const next = structuredClone(state);
+    const result = structuredClone(change(next));
+    save(next);
+    state = next;
+    return result;
+  }
   const summaries = () => state.sessions.map(({ messages, ...session }) => ({ ...session, messageCount: messages.length })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   save();
   return {
@@ -38,7 +45,7 @@ function createBrowserClient() {
     createSession: async () => {
       if (state.sessions.length >= 50) throw new Error("This demo is limited to 50 conversations.");
       const session = { id: crypto.randomUUID(), title: "New conversation", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), messages: [] };
-      state.sessions.push(session); save(); return structuredClone(session);
+      return mutate(next => { next.sessions.push(session); return session; });
     },
     getSession: async id => { const session = state.sessions.find(item => item.id === id); if (!session) throw new Error("Conversation not found."); return structuredClone(session); },
     getDocument: async id => { const document = state.documents.find(item => item.id === id); if (!document) throw new Error("Document not found."); return structuredClone(document); },
@@ -48,7 +55,7 @@ function createBrowserClient() {
       if (existing) return documentMetadata(existing);
       if (state.documents.length >= LIMITS.maxDocuments) throw new Error("The demo is limited to 30 documents.");
       const entry = { ...document, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-      state.documents.push(entry); save(); return documentMetadata(entry);
+      return mutate(next => { next.documents.push(entry); return documentMetadata(entry); });
     },
     chat: async ({ sessionId, message, mode = "demo", documentIds }) => {
       if (mode !== "demo") throw new Error("Live agents cannot run on a static site. Run the local server and configure Eve to use live mode.");
@@ -62,9 +69,13 @@ function createBrowserClient() {
         documents = documents.filter(document => documentIds.includes(document.id));
       }
       const answer = { ...runDemo(message.trim(), documents), id: crypto.randomUUID(), role: "assistant", createdAt: new Date().toISOString() };
-      if (!session.messages.length) session.title = message.trim().slice(0, 58);
-      session.messages.push({ id: crypto.randomUUID(), role: "user", content: message.trim(), createdAt: answer.createdAt }, answer);
-      session.updatedAt = answer.createdAt; save(); return structuredClone(answer);
+      return mutate(next => {
+        const savedSession = next.sessions.find(item => item.id === sessionId);
+        if (!savedSession.messages.length) savedSession.title = message.trim().slice(0, 58);
+        savedSession.messages.push({ id: crypto.randomUUID(), role: "user", content: message.trim(), createdAt: answer.createdAt }, answer);
+        savedSession.updatedAt = answer.createdAt;
+        return answer;
+      });
     },
   };
 }

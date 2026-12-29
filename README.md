@@ -103,7 +103,7 @@ The seven Northstar documents are synthetic examples, not real customer or compa
 - Uploads: plain `.txt` and `.md`, up to 50,000 characters each; maximum 30 documents including the samples.
 - Questions: up to 1,500 characters. A conversation holds up to 100 questions; up to 50 conversations per workspace.
 - Local server: `.data/workspace.json`, written through a serialized queue and atomic rename. Data survives server restarts. Invalid existing data causes a clear error instead of a silent reset.
-- Static site: localStorage in that browser. Documents and chat content do not leave the browser. Clearing browser data clears that workspace.
+- Static site: localStorage in that browser. New conversations, uploads and chat turns become visible to the client only after the complete workspace is saved successfully. A failed write leaves the client's previous documents, conversation titles and history intact, so retrying does not keep a partial operation. Documents and chat content do not leave the browser. Clearing browser data clears that workspace.
 - Optional live mode: scoped passages are sent to the selected model through AI Gateway. Eve keeps its own runtime session data. Review your provider's data-processing settings before using real information.
 
 Local data and audit files remain until the person running the application removes them. Sample retention periods describe the fictional Northstar service, not automated retention in this portfolio app.
@@ -139,7 +139,7 @@ npm run check
 npm run agent:build -- --skip-sandbox-prewarm
 ```
 
-The local checks cover source line alignment, retrieval ranking, unrelated-question refusal, ingestion limits, source references versus Atlas citations, invalid citations, API validation, loopback Host and cross-site protections, durable/concurrent persistence, corrupted-data handling, static browser persistence, and live success/failure through a stub. CI uses pinned checkout/setup-node actions and runs with read-only repository permissions. No test calls a paid model.
+The local checks cover source line alignment, retrieval ranking, unrelated-question refusal, ingestion limits, source references versus Atlas citations, invalid citations, API validation, loopback Host and cross-site protections, durable/concurrent persistence, corrupted-data handling, static browser persistence, failed browser writes with safe retry, and live success/failure through a stub. Browser regressions inject storage failures for conversation creation, document upload and chat, including an existing conversation; they check unchanged saved data and in-memory state, then successful retry and reload. CI uses pinned checkout/setup-node actions and runs with read-only repository permissions. No test calls a paid model.
 
 ## Limits and deployment boundaries
 

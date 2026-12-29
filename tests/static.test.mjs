@@ -9,7 +9,14 @@ async function browserFixture(t) {
   const previousStorage = globalThis.localStorage;
   const storage = new Map();
   const requests = [];
-  globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
+  let failWrites = false;
+  globalThis.localStorage = {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => {
+      if (failWrites) throw new Error("Synthetic browser quota failure.");
+      storage.set(key, value);
+    },
+  };
   globalThis.fetch = async url => {
     requests.push(String(url));
     assert.ok(new URL(url).pathname.endsWith("/docs/site-config.json"), "Static mode may read its config, never a model or server API.");
@@ -17,7 +24,7 @@ async function browserFixture(t) {
   };
   t.after(() => { globalThis.fetch = originalFetch; if (previousStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = previousStorage; });
   const { createWorkspaceClient } = await import("../docs/api-client.mjs");
-  return { createWorkspaceClient, storage, requests };
+  return { createWorkspaceClient, storage, requests, failWrites: value => { failWrites = value; } };
 }
 
 test("Pages build uses the same real retrieval, persists browser history, and forbids live mode", async t => {
@@ -71,4 +78,97 @@ test("Pages upload/query matches reserved citation behavior and preserves legacy
   assert.equal(Object.hasOwn(history[1], "citationFormat"), false);
   assert.equal(history[3].citationFormat, "atlas-v1");
   assert.equal(requests.length, 3, "Each client reads only its local site configuration; generation stays in the browser.");
+});
+
+test("failed browser conversation creation leaves no ghost session and retries once", async t => {
+  const { createWorkspaceClient, storage, failWrites } = await browserFixture(t);
+  const client = await createWorkspaceClient();
+  const existing = await client.createSession();
+  const before = await client.bootstrap();
+  const persisted = storage.get("atlas.workspace.v1");
+
+  failWrites(true);
+  await assert.rejects(client.createSession(), /Browser storage is unavailable or full/);
+  assert.deepEqual(await client.bootstrap(), before);
+  assert.deepEqual(await client.getSession(existing.id), existing);
+  assert.equal(storage.get("atlas.workspace.v1"), persisted);
+
+  failWrites(false);
+  const created = await client.createSession();
+  const saved = JSON.parse(storage.get("atlas.workspace.v1"));
+  assert.equal(saved.sessions.length, 2);
+  assert.equal(new Set(saved.sessions.map(session => session.id)).size, 2);
+  assert.deepEqual(saved.sessions.map(session => session.id), [existing.id, created.id]);
+  const reopened = await createWorkspaceClient();
+  assert.deepEqual(await reopened.getSession(created.id), created);
+  assert.deepEqual(await reopened.bootstrap(), await client.bootstrap());
+});
+
+test("failed browser upload preserves document scope and retries without duplicates", async t => {
+  const { createWorkspaceClient, storage, failWrites } = await browserFixture(t);
+  const client = await createWorkspaceClient();
+  const session = await client.createSession();
+  const before = await client.bootstrap();
+  const persisted = storage.get("atlas.workspace.v1");
+  const upload = {
+    filename: "purple-coffee.md",
+    title: "Fictional coffee schedule",
+    text: "The fictional team orders purple coffee every Wednesday at 11 UTC.",
+  };
+
+  failWrites(true);
+  await assert.rejects(client.addDocument(upload), /Browser storage is unavailable or full/);
+  assert.deepEqual(await client.bootstrap(), before);
+  assert.deepEqual(await client.getSession(session.id), session);
+  assert.equal(storage.get("atlas.workspace.v1"), persisted);
+
+  failWrites(false);
+  const added = await client.addDocument(upload);
+  assert.equal((await client.bootstrap()).documents.length, before.documents.length + 1);
+  const saved = JSON.parse(storage.get("atlas.workspace.v1"));
+  assert.equal(saved.documents.filter(document => document.text === upload.text).length, 1);
+  assert.equal(saved.documents.at(-1).id, added.id);
+  assert.equal(new Set(saved.documents.map(document => document.id)).size, saved.documents.length);
+
+  failWrites(true);
+  assert.deepEqual(await client.addDocument(upload), added, "Duplicate uploads need no storage write.");
+  failWrites(false);
+  const reopened = await createWorkspaceClient();
+  assert.deepEqual(await reopened.getDocument(added.id), await client.getDocument(added.id));
+  assert.deepEqual(await reopened.bootstrap(), await client.bootstrap());
+});
+
+for (const hasHistory of [false, true]) test(`failed browser answer preserves ${hasHistory ? "existing" : "new"} conversation before a successful retry`, async t => {
+  const { createWorkspaceClient, storage, failWrites } = await browserFixture(t);
+  const client = await createWorkspaceClient();
+  const session = await client.createSession();
+  if (hasHistory) await client.chat({ sessionId: session.id, message: "Compare retention periods for chat history and backups." });
+  const beforeSession = await client.getSession(session.id);
+  const before = await client.bootstrap();
+  const persisted = storage.get("atlas.workspace.v1");
+  const input = { sessionId: session.id, message: "What is the release rollback policy?" };
+
+  failWrites(true);
+  await assert.rejects(client.chat(input), /Browser storage is unavailable or full/);
+  assert.deepEqual(await client.getSession(session.id), beforeSession);
+  assert.deepEqual(await client.bootstrap(), before);
+  assert.equal(storage.get("atlas.workspace.v1"), persisted);
+
+  failWrites(false);
+  const answer = await client.chat(input);
+  assert.equal(answer.mode, "demo");
+  assert.ok(answer.citations.length);
+  const savedSession = await client.getSession(session.id);
+  assert.equal(savedSession.title, hasHistory ? beforeSession.title : input.message);
+  assert.equal(savedSession.updatedAt, answer.createdAt);
+  assert.equal(savedSession.messages.length, beforeSession.messages.length + 2);
+  assert.deepEqual(savedSession.messages.slice(0, beforeSession.messages.length), beforeSession.messages);
+  assert.deepEqual(savedSession.messages.slice(-2).map(message => message.role), ["user", "assistant"]);
+  assert.equal(new Set(savedSession.messages.map(message => message.id)).size, savedSession.messages.length);
+  assert.equal(savedSession.messages.at(-2).content, input.message);
+  assert.deepEqual(savedSession.messages.at(-1), answer);
+  const saved = JSON.parse(storage.get("atlas.workspace.v1"));
+  assert.deepEqual(saved.sessions[0], savedSession);
+  const reopened = await createWorkspaceClient();
+  assert.deepEqual(await reopened.getSession(session.id), savedSession);
 });
